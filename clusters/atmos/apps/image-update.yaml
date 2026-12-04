@@ -1,5 +1,5 @@
 # Image automation, part 2: Flux writes the newest tags into the HelmRelease and commits them to main.
-# It pushes through the GitHub App atmos-flux (the only write access to this repository).
+# It pushes with the token of the bot account atmos-bot (the only write access to this repository).
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
@@ -16,8 +16,8 @@ spec:
         branch: main
     commit:
       author:
-        name: atmos-flux
-        email: atmos-flux@users.noreply.github.com
+        name: atmos-bot
+        email: 265640606+atmos-bot@users.noreply.github.com
       messageTemplate: |
         Deploy {{ range .Changed.Changes }}{{ .NewValue }} {{ end }}
     push:
