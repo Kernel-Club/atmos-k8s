@@ -14,7 +14,7 @@ Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upg
 
 | Path | What it does |
 |---|---|
-| `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access through the GitHub App (patch in `kustomization.yaml`) |
+| `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot` (patch in `kustomization.yaml`) |
 | `clusters/atmos/apps/` | HelmRelease of the application (chart `charts/atmos/`) |
 | `clusters/atmos/monitoring/` | HelmReleases of Prometheus (with kube-state-metrics and Alertmanager) and Grafana, with their values (namespace `monitoring`) |
 | `charts/atmos/` | Helm chart: frontend, backend, MongoDB, Redis, Ingress, NetworkPolicy, memory limits |
@@ -89,20 +89,18 @@ The MongoDB password is set only when the volume is created: changing it in the 
 Secrets of Flux (namespace `flux-system`):
 
 ```bash
-# Git access: GitHub App atmos-flux (App ID 5934648, installation 186078775)
-ansible localhost -m ansible.builtin.copy -a "content={{ vault_flux_github_app_private_key }} dest=/tmp/flux-app.pem mode=0600" > /dev/null
-kubectl create secret generic flux-github-app -n flux-system --from-literal=githubAppID=5934648 --from-literal=githubAppInstallationID=186078775 --from-file=githubAppPrivateKey=/tmp/flux-app.pem
-rm /tmp/flux-app.pem
+# Git access: bot account atmos-bot, fine-grained token (atmos-k8s only, Contents read and write, expires; see the vault)
+kubectl create secret generic flux-git-bot -n flux-system --from-literal=username=atmos-bot --from-literal=password=(ansible localhost -m debug -a 'msg={{ vault_flux_git_token }}' | grep msg | cut -d'"' -f4)
 # Nexus scan: read-only user and the platform CA
 kubectl create secret docker-registry nexus-pull -n flux-system --docker-server=nexus.atmos.lan:5000 --docker-username=cluster-pull --docker-password=(ansible localhost -m debug -a 'msg={{ vault_nexus_pull_password }}' | grep msg | cut -d'"' -f4)
 kubectl create secret generic nexus-ca -n flux-system --from-file=ca.crt=$HOME/.atmos/pki/ca.crt
-# Webhook of Jenkins that starts atmos-verify after a deploy (clusters/atmos/apps/verify.yaml)
+# Webhook of Jenkins that starts develop-cd-checks after a deploy (clusters/atmos/apps/verify.yaml)
 kubectl create secret generic verify-webhook -n flux-system --from-literal=address="https://jenkins.atmos.lan/generic-webhook-trigger/invoke?token="(ansible localhost -m debug -a 'msg={{ vault_verify_webhook_token }}' | grep msg | cut -d'"' -f4)
 ```
 
 ## Install Flux on a new cluster
 
-The patch in `clusters/atmos/flux-system/kustomization.yaml` already points Git access to the GitHub App, so its Secret must exist before the bootstrap.
+The patch in `clusters/atmos/flux-system/kustomization.yaml` already points Git access to the Secret `flux-git-bot`, so it must exist before the bootstrap.
 
 1. `kubectl create namespace flux-system`, then create the Secrets of Flux above (and the Secrets of `atmos` and `monitoring`).
 2. Create a fine-grained token for Kernel-Club, only `atmos-k8s`, Administration and Contents read and write, 7 days; copy it.
