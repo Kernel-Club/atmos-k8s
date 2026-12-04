@@ -1,0 +1,33 @@
+# kube-state-metrics: metrics about the Kubernetes objects (nodes, pods, restarts) for the alerts NodeNotReady and
+# PodRestartingLoop. The only part of the monitoring left in the cluster: Prometheus, Alertmanager and Grafana run
+# on the Mac (atmos-ansible, role monitoring) and scrape it through the proxy of the API server (external-prometheus.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-state-metrics
+  namespace: monitoring
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: kube-state-metrics
+      version: "9.1.0"          # pinned chart version (kube-state-metrics 2.20.0), as before inside the prometheus chart
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+  upgrade:
+    remediation:
+      retries: 2
+  values:
+    # The Service gets the annotation prometheus.io/scrape: "true", so the job kubernetes-service-endpoints finds it.
+    prometheusScrape: true
+    # Planned in the RAM of k8s-w1; k8s-cp keeps its memory for Flux.
+    nodeSelector:
+      kubernetes.io/hostname: k8s-w1
+    # Memory request = limit; CPU request only.
+    resources:
+      requests:
+        cpu: 20m
+        memory: 100Mi
+      limits:
+        memory: 100Mi
