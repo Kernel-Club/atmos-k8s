@@ -1,0 +1,18 @@
+# Metrics of the Flux controllers for the Prometheus on the Mac, which scrapes them through the proxy of the API server.
+# The NetworkPolicy allow-scraping of Flux allows port 8080 only from pods. A proxied request to a pod on another node
+# comes from k8s-cp itself (its flannel address), so it needs this rule; on k8s-cp itself k3s always allows the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-scraping-from-api-server
+  namespace: flux-system
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.42.0.0/32   # flannel.1 of k8s-cp (API server), not the whole pod network
+      ports:
+        - port: 8080
+          protocol: TCP
