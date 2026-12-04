@@ -1,4 +1,4 @@
-# Verification after a deploy: when Flux has upgraded the HelmRelease atmos (Helm waits until the new
+# Verification after a deploy to dev: when Flux has upgraded the HelmRelease atmos in dev (Helm waits until the new
 # pods are ready), it calls the webhook of Jenkins, which starts the job develop-cd-checks (smoke, Playwright, ZAP).
 # Secrets created by hand (README): verify-webhook (key address: webhook URL with the token from
 # Ansible Vault) and nexus-ca (platform CA, also used by the image automation).
@@ -26,7 +26,7 @@ spec:
   eventSources:
     - kind: HelmRelease
       name: atmos
-      namespace: atmos
+      namespace: dev
   # Only a successful upgrade: a failed one is retried and rolled back by Flux, nothing to verify.
   inclusionList:
     - "(?i).*upgrade succeeded.*"

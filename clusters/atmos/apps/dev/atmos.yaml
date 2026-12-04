@@ -1,10 +1,10 @@
-# The application: the chart charts/atmos of this repository, installed and upgraded by Flux.
-# It takes over the release "atmos" that was installed by hand in US-05 (same name and namespace).
+# The application in dev: the chart charts/atmos of this repository, installed and upgraded by Flux
+# with every new image of develop (dev.atmos.lan).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: atmos
-  namespace: atmos
+  namespace: dev
 spec:
   interval: 10m
   chart:
@@ -18,8 +18,10 @@ spec:
   upgrade:
     remediation:
       retries: 2 # a failed upgrade is retried, then rolled back to the last good release
-  # Image tags, updated by Flux (ImageUpdateAutomation): the comment is the marker of the image policy.
   values:
+    ingress:
+      host: dev.atmos.lan
+    # Image tags, updated by Flux (ImageUpdateAutomation): the comment is the marker of the image policy.
     frontend:
       image:
         tag: 1.0.130-1987395 # {"$imagepolicy": "flux-system:atmos-frontend:tag"}

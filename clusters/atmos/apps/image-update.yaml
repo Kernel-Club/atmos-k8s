@@ -1,4 +1,5 @@
-# Image automation, part 2: Flux writes the newest tags into the HelmRelease and commits them to main.
+# Image automation, part 2: Flux writes the newest tags into the HelmRelease of dev (the only one with the markers)
+# and commits them to main.
 # It pushes with the token of the bot account atmos-bot (the only write access to this repository).
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
