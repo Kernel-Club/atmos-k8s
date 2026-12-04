@@ -1,0 +1,29 @@
+# The application in prod (atmos.lan): the same chart, releases only. The image automation does not touch it:
+# until the promotion dev → prod is built, the tag is set by hand to an image that passed dev.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: atmos
+  namespace: prod
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: ./charts/atmos
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+      reconcileStrategy: Revision
+  upgrade:
+    remediation:
+      retries: 2
+  values:
+    ingress:
+      host: atmos.lan
+    frontend:
+      image:
+        tag: 1.0.130-1987395
+    backend:
+      image:
+        tag: 1.0.130-1987395

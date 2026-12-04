@@ -3,7 +3,7 @@
 Everything that runs inside the on-premise Kubernetes cluster of **Atmos** (nodes `k8s-cp` and `k8s-w1`), delivered by Flux (GitOps).
 
 ```text
-Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upgrade ─► http://atmos.lan
+Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upgrade in dev ─► http://dev.atmos.lan
 ```
 
 > k3s itself is installed by [atmos-ansible](https://github.com/Kernel-Club/atmos-ansible) (`roles/k3s/`). This repository holds only the workloads.
@@ -15,7 +15,7 @@ Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upg
 | Path | What it does |
 |---|---|
 | `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot` (patch in `kustomization.yaml`) |
-| `clusters/atmos/apps/` | HelmRelease of the application (chart `charts/atmos/`) |
+| `clusters/atmos/apps/` | The application (chart `charts/atmos/`) in two namespaces of the same cluster: `dev/` and `prod/` (Namespace, ResourceQuota, HelmRelease each); image automation of dev; webhook after a deploy to dev |
 | `clusters/atmos/monitoring/` | What the monitoring on the Mac needs inside the cluster (namespace `monitoring`): kube-state-metrics, read-only access of the Prometheus on the Mac, NetworkPolicy for the Flux metrics |
 | `charts/atmos/` | Helm chart: frontend, backend, MongoDB, Redis, Ingress, NetworkPolicy, memory limits |
 
@@ -23,20 +23,21 @@ Flux applies everything under `clusters/atmos/`; the chart and the values are no
 
 | Address | Service |
 |---|---|
-| `http://atmos.lan` | Application (`/` → frontend, `/api` → backend) |
+| `http://dev.atmos.lan` | Application in dev: every new image of develop |
+| `http://atmos.lan` | Application in prod: releases only (`/` → frontend, `/api` → backend) |
 
 ## Delivery
 
 1. Jenkins pushes a new image to Nexus (`<MAJOR.MINOR>.<commits>-<short-sha>`, for example `1.0.82-8d3c3cb`).
-2. Flux scans Nexus every minute (`ImageRepository`), selects the highest `MAJOR.MINOR.<commits>` (`ImagePolicy`, semver) and commits the tag to the marked lines in `spec.values` of the HelmRelease in `main` (`ImageUpdateAutomation`, commit `Deploy <tag>`).
-3. Flux upgrades the Helm release; the pods are replaced one by one (rolling update). A failed upgrade is retried twice and rolled back to the last good release.
+2. Flux scans Nexus every minute (`ImageRepository`), selects the highest `MAJOR.MINOR.<commits>` (`ImagePolicy`, semver) and commits the tag to the marked lines in `spec.values` of the HelmRelease of dev in `main` (`ImageUpdateAutomation`, commit `Deploy <tag>`).
+3. Flux upgrades the Helm release in dev; the pods are replaced one by one (rolling update). A failed upgrade is retried twice and rolled back to the last good release.
 
 From a merge in `develop` to new pods: about 5 minutes (Jenkins polls Git every 5 minutes).
 
 ```bash
 flux get helmreleases -A      # deployed version and failures (READY False with the reason)
 flux get images all -A        # scanned tags, selected image, last automation run
-helm history atmos -n atmos   # upgrades and rollbacks
+helm history atmos -n dev     # upgrades and rollbacks (-n prod for prod)
 ```
 
 **Rollback:**
@@ -47,7 +48,7 @@ git revert <Deploy commit>, Pull Request, merge  # restore the previous version
 flux resume image update --all -n flux-system    # after the fix is built
 ```
 
-**Logs:** `kubectl logs -n atmos deploy/backend` (add `--previous` after a restart). There is no central log storage.
+**Logs:** `kubectl logs -n dev deploy/backend` (or `-n prod`) (add `--previous` after a restart). There is no central log storage.
 
 ## Monitoring and alerts
 
@@ -71,12 +72,15 @@ Paste it with `ansible-vault edit group_vars/all/vault.yml` in atmos-ansible, th
 
 Not stored in Git. Created by hand with `kubectl create secret`, before Flux installs what needs them; the platform ones come from Ansible Vault in `atmos-ansible` (run these commands in that folder).
 
-The application reads the Secret `atmos-secrets` (keys `openweather-api-key`, `mongodb-password`). Create it once, before the first install (fish; the key is typed hidden, the password is generated):
+The application reads the Secret `atmos-secrets` (keys `openweather-api-key`, `mongodb-password`) in each namespace. The MongoDB password is different in dev and prod, so a leaked dev password does not open prod. Create them before the first install (fish):
 
 ```bash
-read -s -P "OpenWeather API key: " key
-kubectl create secret generic atmos-secrets -n atmos --from-literal=openweather-api-key=$key --from-literal=mongodb-password=(openssl rand -hex 24)
-set -e key
+for env in dev prod
+  kubectl create namespace $env
+  kubectl create secret generic atmos-secrets -n $env \
+    --from-literal=openweather-api-key=(ansible localhost -m debug -a 'msg={{ vault_openweather_api_key }}' | grep msg | cut -d'"' -f4) \
+    --from-literal=mongodb-password=(ansible localhost -m debug -a "msg={{ vault_mongodb_password_$env }}" | grep msg | cut -d'"' -f4)
+end
 ```
 
 The MongoDB password is set only when the volume is created: changing it in the Secret later does not change it in MongoDB.
@@ -89,7 +93,7 @@ kubectl create secret generic flux-git-bot -n flux-system --from-literal=usernam
 # Nexus scan: read-only user and the platform CA
 kubectl create secret docker-registry nexus-pull -n flux-system --docker-server=nexus.atmos.lan:5000 --docker-username=cluster-pull --docker-password=(ansible localhost -m debug -a 'msg={{ vault_nexus_pull_password }}' | grep msg | cut -d'"' -f4)
 kubectl create secret generic nexus-ca -n flux-system --from-file=ca.crt=$HOME/.atmos/pki/ca.crt
-# Webhook of Jenkins that starts develop-cd-checks after a deploy (clusters/atmos/apps/verify.yaml)
+# Webhook of Jenkins that starts develop-cd-checks after a deploy to dev (clusters/atmos/apps/verify.yaml)
 kubectl create secret generic verify-webhook -n flux-system --from-literal=address="https://jenkins.atmos.lan/generic-webhook-trigger/invoke?token="(ansible localhost -m debug -a 'msg={{ vault_verify_webhook_token }}' | grep msg | cut -d'"' -f4)
 ```
 
@@ -97,7 +101,7 @@ kubectl create secret generic verify-webhook -n flux-system --from-literal=addre
 
 The patch in `clusters/atmos/flux-system/kustomization.yaml` already points Git access to the Secret `flux-git-bot`, so it must exist before the bootstrap.
 
-1. `kubectl create namespace flux-system`, then create the Secrets of Flux above (and the Secrets of `atmos`).
+1. `kubectl create namespace flux-system`, then create the Secrets of Flux above (and the Secrets of `dev` and `prod`).
 2. Create a fine-grained token for Kernel-Club, only `atmos-k8s`, Administration and Contents read and write, 7 days; copy it.
 3. Bootstrap (the image automation controllers are extra components):
 

@@ -1,0 +1,19 @@
+# Namespace prod: the application for the releases.
+# Its Secret atmos-secrets is created by hand from Ansible Vault (README), before Flux installs the release.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+# Ceiling of the namespace: the application asks for about 1.1Gi; a rolling update starts one more pod
+# (backend 300Mi) before it stops the old one, so the ceiling leaves room for it.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: prod
+  namespace: prod
+spec:
+  hard:
+    requests.memory: 1536Mi
+    limits.memory: 1536Mi
+    pods: "10"
