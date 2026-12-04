@@ -16,7 +16,7 @@ Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upg
 |---|---|
 | `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot` (patch in `kustomization.yaml`) |
 | `clusters/atmos/apps/` | HelmRelease of the application (chart `charts/atmos/`) |
-| `clusters/atmos/monitoring/` | HelmReleases of Prometheus (with kube-state-metrics and Alertmanager) and Grafana, with their values (namespace `monitoring`) |
+| `clusters/atmos/monitoring/` | What the monitoring on the Mac needs inside the cluster (namespace `monitoring`): kube-state-metrics, read-only access of the Prometheus on the Mac, NetworkPolicy for the Flux metrics |
 | `charts/atmos/` | Helm chart: frontend, backend, MongoDB, Redis, Ingress, NetworkPolicy, memory limits |
 
 Flux applies everything under `clusters/atmos/`; the chart and the values are not applied directly.
@@ -24,7 +24,6 @@ Flux applies everything under `clusters/atmos/`; the chart and the values are no
 | Address | Service |
 |---|---|
 | `http://atmos.lan` | Application (`/` → frontend, `/api` → backend) |
-| `http://grafana.atmos.lan` | Dashboards |
 
 ## Delivery
 
@@ -52,25 +51,21 @@ flux resume image update --all -n flux-system    # after the fix is built
 
 ## Monitoring and alerts
 
-Installed and upgraded by Flux from `clusters/atmos/monitoring/`; chart versions pinned there:
+Prometheus, Alertmanager and Grafana run on the Mac, outside the cluster they watch (Ansible role `monitoring` in [atmos-ansible](https://github.com/Kernel-Club/atmos-ansible)). The cluster keeps only what they need from inside:
 
-| Release | Chart | Version |
-|---|---|---|
-| `prometheus` (with kube-state-metrics) | `prometheus-community/prometheus` | 30.0.1 (Prometheus v3.16.0) |
-| `grafana` | `grafana-community/grafana` | 14.6.0 (Grafana 13.3.2) |
+| File | What it does |
+|---|---|
+| `kube-state-metrics.yaml` | kube-state-metrics (chart `prometheus-community/kube-state-metrics` 9.1.0): metrics of the Kubernetes objects for the alerts `NodeNotReady` and `PodRestartingLoop` |
+| `external-prometheus.yaml` | ServiceAccount `external-prometheus` with a read-only ClusterRole: find the targets and read their metrics through the proxy of the API server (no Secrets, no changes) |
+| `flux-metrics-from-api-server.yaml` | NetworkPolicy in `flux-system`: port 8080 of the Flux controllers from the flannel address of `k8s-cp`, where the API server runs (the policy `allow-scraping` of Flux allows only pods) |
 
-- Prometheus keeps 3 days on a 5Gi volume on `k8s-w1`. Targets outside the cluster (label `server`): node-exporter on the four servers, windows_exporter on the host PC, Docker Engine on `jenkins` and `nexus-traefik`, Traefik, and Jenkins and Nexus through Traefik over HTTPS.
-- The CA of the platform (public certificate) is the ConfigMap `atmos-ca`, created before Flux installs monitoring: `kubectl create configmap atmos-ca -n monitoring --from-file=ca.crt=$HOME/.atmos/pki/ca.crt`.
-- The password of the read-only Nexus user `prometheus-metrics` is the Secret `nexus-metrics` (key `password`), created from Ansible Vault in `atmos-ansible`: `kubectl create secret generic nexus-metrics -n monitoring --from-literal=password=(ansible localhost -m debug -a 'msg={{ vault_nexus_metrics_password }}' | grep msg | cut -d'"' -f4)`.
-- Grafana has no volume: the data source and the dashboards (folder Atmos: servers, cluster, nodes, pods, host PC, Docker, Traefik, Jenkins, Nexus) are provisioned from the values.
-- Alertmanager (part of the `prometheus` release) sends the alerts to the Telegram bot `@atmos_alerts_bot`; the rules are in `clusters/atmos/monitoring/prometheus.yaml`. The bot token is the Secret `alertmanager-telegram` (key `token`), created from Ansible Vault in `atmos-ansible`: `kubectl create secret generic alertmanager-telegram -n monitoring --from-literal=token=(ansible localhost -m debug -a 'msg={{ vault_telegram_bot_token }}' | grep msg | cut -d'"' -f4)`.
-- Test the Telegram channel after a change: `kubectl port-forward -n monitoring svc/prometheus-alertmanager 9093:9093`, then `curl -X POST http://localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"TestAlert","server":"mac"}}]'`; FIRING arrives in about 30 seconds, RESOLVED after 5 minutes.
-- The dashboards come from grafana.com and are older than some of our versions, so a few panels stay empty: Nexus JVM pools and Jetty (Nexus 3.98 uses G1 and other metric names), Jenkins uptime, CPU frequency of the host PC. The host PC CPU works through a rename rule in `clusters/atmos/monitoring/prometheus.yaml` (windows_exporter 0.32 renamed the metric).
-- Grafana admin password: Secret `grafana-admin` (keys `admin-user`, `admin-password`), created before Flux installs monitoring:
+Pod addresses (`10.42.x.x`) are not reachable from the Mac, so the Prometheus on the Mac scrapes everything in the cluster through `https://192.168.0.51:6443` with the token of `external-prometheus`. The token is in the Secret `external-prometheus-token` (filled in by Kubernetes) and copied by hand into Ansible Vault (`vault_external_prometheus_token`):
 
 ```bash
-kubectl create secret generic grafana-admin -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=(openssl rand -base64 24)
+kubectl get secret external-prometheus-token -n monitoring -o jsonpath='{.data.token}' | base64 -d | pbcopy
 ```
+
+Paste it with `ansible-vault edit group_vars/all/vault.yml` in atmos-ansible, then `pbcopy < /dev/null`. If the Secret is recreated, the token changes and the vault must be updated.
 
 ## Secrets
 
@@ -102,7 +97,7 @@ kubectl create secret generic verify-webhook -n flux-system --from-literal=addre
 
 The patch in `clusters/atmos/flux-system/kustomization.yaml` already points Git access to the Secret `flux-git-bot`, so it must exist before the bootstrap.
 
-1. `kubectl create namespace flux-system`, then create the Secrets of Flux above (and the Secrets of `atmos` and `monitoring`).
+1. `kubectl create namespace flux-system`, then create the Secrets of Flux above (and the Secrets of `atmos`).
 2. Create a fine-grained token for Kernel-Club, only `atmos-k8s`, Administration and Contents read and write, 7 days; copy it.
 3. Bootstrap (the image automation controllers are extra components):
 

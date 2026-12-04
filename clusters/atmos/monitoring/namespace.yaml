@@ -1,0 +1,5 @@
+# Namespace of what the monitoring on the Mac needs inside the cluster (kube-state-metrics, access of external-prometheus).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
