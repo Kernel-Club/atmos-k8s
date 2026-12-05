@@ -28,7 +28,7 @@ spec:
     # Both follow the backend policy: one commit and one deploy per version (images.yaml).
     frontend:
       image:
-        tag: 1.0.152-faf8644 # {"$imagepolicy": "flux-system:atmos-backend:tag"}
+        tag: 1.0.154-1c89a51 # {"$imagepolicy": "flux-system:atmos-backend:tag"}
     backend:
       image:
-        tag: 1.0.152-faf8644 # {"$imagepolicy": "flux-system:atmos-backend:tag"}
+        tag: 1.0.154-1c89a51 # {"$imagepolicy": "flux-system:atmos-backend:tag"}
