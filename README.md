@@ -29,8 +29,10 @@ Flux applies everything under `clusters/atmos/`; the chart and the values are no
 ## Delivery
 
 1. Jenkins pushes a new image to Nexus (`<MAJOR.MINOR>.<commits>-<short-sha>`, for example `1.0.82-8d3c3cb`).
-2. Flux scans Nexus every minute (`ImageRepository`), selects the highest `MAJOR.MINOR.<commits>` (`ImagePolicy`, semver) and commits the tag to the marked lines in `spec.values` of the HelmRelease of dev in `main` (`ImageUpdateAutomation`, commit `Deploy <tag>`).
-3. Flux upgrades the Helm release in dev; the pods are replaced one by one (rolling update). A failed upgrade is retried twice and rolled back to the last good release.
+2. Flux scans the backend image in Nexus every minute (`ImageRepository`; Jenkins publishes the frontend first, so the backend tag means both images exist), selects the highest `MAJOR.MINOR.<commits>` (`ImagePolicy`, semver) and commits that tag for both images to the marked lines in `spec.values` of the HelmRelease of dev in `main` (`ImageUpdateAutomation`, commit `Deploy <tag>`).
+3. Flux upgrades the Helm release in dev (one commit, one upgrade per version); the pods are replaced one by one (rolling update). A failed upgrade is retried twice and rolled back to the last good release.
+
+The release in prod is upgraded only by its own values (release tag) or a new version in `charts/atmos/Chart.yaml` (`reconcileStrategy: ChartVersion`): a change of the chart templates reaches prod only after raising that version.
 
 From a merge in `develop` to new pods: about 5 minutes (Jenkins polls Git every 5 minutes).
 

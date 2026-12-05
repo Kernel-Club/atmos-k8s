@@ -14,7 +14,9 @@ spec:
         kind: GitRepository
         name: flux-system
         namespace: flux-system
-      reconcileStrategy: Revision
+      # ChartVersion: prod is upgraded only when its own values change (the release tag) or the version in
+      # charts/atmos/Chart.yaml is raised, not by every commit of this repository (the tags of dev).
+      reconcileStrategy: ChartVersion
   upgrade:
     remediation:
       retries: 2
