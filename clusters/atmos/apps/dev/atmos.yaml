@@ -22,9 +22,10 @@ spec:
     ingress:
       host: dev.atmos.lan
     # Image tags, updated by Flux (ImageUpdateAutomation): the comment is the marker of the image policy.
+    # Both follow the backend policy: one commit and one deploy per version (images.yaml).
     frontend:
       image:
-        tag: 1.0.146-fa5689a # {"$imagepolicy": "flux-system:atmos-frontend:tag"}
+        tag: 1.0.146-fa5689a # {"$imagepolicy": "flux-system:atmos-backend:tag"}
     backend:
       image:
         tag: 1.0.146-fa5689a # {"$imagepolicy": "flux-system:atmos-backend:tag"}
