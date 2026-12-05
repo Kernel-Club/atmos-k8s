@@ -3,7 +3,7 @@ kind: Kustomization
 resources:
 - gotk-components.yaml
 - gotk-sync.yaml
-# Git access with the token of the bot account atmos-bot (atmos-k8s only, Contents read and write),
+# Git access with the token of the bot account atmos-bot13 (atmos-k8s only, Contents read and write),
 # not a native GitHub integration. A patch here, because flux bootstrap overwrites gotk-sync.yaml.
 patches:
 - target:
