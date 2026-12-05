@@ -3,7 +3,8 @@
 Everything that runs inside the on-premise Kubernetes cluster of **Atmos** (nodes `k8s-cp` and `k8s-w1`), delivered by Flux (GitOps).
 
 ```text
-Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upgrade in dev ─► http://dev.atmos.lan
+Nexus 1.0.N-sha ─► Flux ─► commit Deploy ─► Helm upgrade of dev  ─► http://dev.atmos.lan ─► Dev-Verify
+Nexus 1.0.N     ─► Flux ─► commit Deploy ─► Helm upgrade of prod ─► http://atmos.lan     ─► Prod-Verify
 ```
 
 > k3s itself is installed by [atmos-ansible](https://github.com/Kernel-Club/atmos-ansible) (`roles/k3s/`). This repository holds only the workloads.
@@ -15,7 +16,7 @@ Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upg
 | Path | What it does |
 |---|---|
 | `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot13` (patch in `kustomization.yaml`) |
-| `clusters/atmos/apps/` | The application (chart `charts/atmos/`) in two namespaces of the same cluster: `dev/` and `prod/` (Namespace, ResourceQuota, HelmRelease each); image automation of dev; webhook after a deploy to dev |
+| `clusters/atmos/apps/` | The application (chart `charts/atmos/`) in two namespaces: `dev/` and `prod/` (Namespace, ResourceQuota, HelmRelease each); image automation (`images.yaml`, `image-update.yaml`); webhooks to Jenkins after an upgrade (`verify.yaml`) |
 | `clusters/atmos/monitoring/` | What the monitoring on the Mac needs inside the cluster (namespace `monitoring`): kube-state-metrics, read-only access of the Prometheus on the Mac, NetworkPolicy for the Flux metrics |
 | `charts/atmos/` | Helm chart: frontend, backend, MongoDB, Redis, Ingress, NetworkPolicy, memory limits |
 
@@ -28,13 +29,18 @@ Flux applies everything under `clusters/atmos/`; the chart and the values are no
 
 ## Delivery
 
-1. Jenkins pushes a new image to Nexus (`<MAJOR.MINOR>.<commits>-<short-sha>`, for example `1.0.82-8d3c3cb`).
-2. Flux scans the backend image in Nexus every minute (`ImageRepository`; Jenkins publishes the frontend first, so the backend tag means both images exist), selects the highest `MAJOR.MINOR.<commits>` (`ImagePolicy`, semver) and commits that tag for both images to the marked lines in `spec.values` of the HelmRelease of dev in `main` (`ImageUpdateAutomation`, commit `Deploy <tag>`).
-3. Flux upgrades the Helm release in dev (one commit, one upgrade per version); the pods are replaced one by one (rolling update). A failed upgrade is retried twice and rolled back to the last good release.
+Flux scans the backend image in Nexus every minute (Jenkins pushes the frontend first, so the backend tag means both images exist). Two policies pick the newest version by semver:
 
-The releases in dev and prod are upgraded only by their own values (image tag) or a new version in `charts/atmos/Chart.yaml` (`reconcileStrategy: ChartVersion`): a change of the chart templates reaches dev and prod only after raising that version. One Deploy commit gives one upgrade and one Dev-Verify.
+| Policy | Tags | Environment |
+|---|---|---|
+| `atmos-backend` | `1.0.N-<short sha>`: every build of `develop` | dev |
+| `atmos-backend-release` | `1.0.N`: releases, the same images under a second tag | prod |
 
-From a merge in `develop` to new pods: about 5 minutes (Jenkins polls Git every 5 minutes).
+The image automation writes the tag of both images to the marked lines in `spec.values` of the HelmRelease and commits it to `main` (`Deploy <tag>`, as `atmos-bot13`). Flux then upgrades that environment; Helm waits until the new pods are ready, retries a failed upgrade twice and rolls back to the last good release. After a successful upgrade, Flux calls Jenkins (`Dev-Verify` or `Prod-Verify`).
+
+Both HelmReleases use `reconcileStrategy: ChartVersion`: an environment is upgraded only by its own values or a new version in `charts/atmos/Chart.yaml`. Raise that version with every change of the chart templates.
+
+From a merge in `develop` to new pods in dev: about 5 minutes.
 
 ```bash
 flux get helmreleases -A      # deployed version and failures (READY False with the reason)
@@ -46,11 +52,11 @@ helm history atmos -n dev     # upgrades and rollbacks (-n prod for prod)
 
 ```bash
 flux suspend image update --all -n flux-system   # stop Flux from selecting the newest image again
-git revert <Deploy commit>, Pull Request, merge  # restore the previous version
+git revert <Deploy commit>, Pull Request, merge  # restore the previous version of dev or prod
 flux resume image update --all -n flux-system    # after the fix is built
 ```
 
-**Logs:** `kubectl logs -n dev deploy/backend` (or `-n prod`) (add `--previous` after a restart). There is no central log storage.
+**Logs:** `kubectl logs -n dev deploy/backend` (or `-n prod`; `--previous` after a restart). There is no central log storage.
 
 ## Monitoring and alerts
 
@@ -123,6 +129,6 @@ set -e GITHUB_TOKEN
 |---|---|
 | [atmos-dev](https://github.com/Kernel-Club/atmos-dev) | Application source and on-premise docs (`docs/on-premise/`) |
 | [atmos-ansible](https://github.com/Kernel-Club/atmos-ansible) | Servers and k3s installation |
-| [atmos-jenkins](https://github.com/Kernel-Club/atmos-jenkins) | CI pipeline that publishes the images |
+| [atmos-jenkins](https://github.com/Kernel-Club/atmos-jenkins) | Jenkins: builds and releases the images; full release path |
 
 Branching: `main` is the state of the cluster; changes via `feature/*` / `fix/*` and a Pull Request. Flux commits image tags directly to `main` ([branching model](https://github.com/Kernel-Club/atmos-dev/blob/develop/docs/on-premise/branching-model.md)).
