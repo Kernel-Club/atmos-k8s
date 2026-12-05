@@ -1,5 +1,5 @@
 # Security headers of every answer (page and API), added by Traefik of the cluster (k3s).
-# Found missing by the ZAP baseline scan after a deploy (develop-cd-checks in Jenkins).
+# Found missing by the ZAP baseline scan after a deploy (Dev-Verify in Jenkins).
 # The app loads nothing from other sites, so everything is limited to its own origin.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
