@@ -32,3 +32,19 @@ spec:
   policy:
     semver:
       range: '>=1.0.0'
+---
+# Releases for prod: the tags <MAJOR.MINOR.PATCH> without the commit, set by Jenkins on a merge to main
+# (the same image as <MAJOR.MINOR.PATCH>-<short sha>, verified in dev). The newest release goes to prod.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: atmos-backend-release
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: atmos-backend
+  filterTags:
+    pattern: '^\d+\.\d+\.\d+$'
+  policy:
+    semver:
+      range: '>=1.0.0'
