@@ -14,7 +14,7 @@ Nexus (nexus-traefik) ─► Flux: new tag ─► commit to main ─► Helm upg
 
 | Path | What it does |
 |---|---|
-| `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot` (patch in `kustomization.yaml`) |
+| `clusters/atmos/flux-system/` | Flux itself (written by `flux bootstrap`); Git access with the token of the bot account `atmos-bot13` (patch in `kustomization.yaml`) |
 | `clusters/atmos/apps/` | The application (chart `charts/atmos/`) in two namespaces of the same cluster: `dev/` and `prod/` (Namespace, ResourceQuota, HelmRelease each); image automation of dev; webhook after a deploy to dev |
 | `clusters/atmos/monitoring/` | What the monitoring on the Mac needs inside the cluster (namespace `monitoring`): kube-state-metrics, read-only access of the Prometheus on the Mac, NetworkPolicy for the Flux metrics |
 | `charts/atmos/` | Helm chart: frontend, backend, MongoDB, Redis, Ingress, NetworkPolicy, memory limits |
@@ -88,8 +88,8 @@ The MongoDB password is set only when the volume is created: changing it in the 
 Secrets of Flux (namespace `flux-system`):
 
 ```bash
-# Git access: bot account atmos-bot, fine-grained token (atmos-k8s only, Contents read and write, expires; see the vault)
-kubectl create secret generic flux-git-bot -n flux-system --from-literal=username=atmos-bot --from-literal=password=(ansible localhost -m debug -a 'msg={{ vault_flux_git_token }}' | grep msg | cut -d'"' -f4)
+# Git access: bot account atmos-bot13, fine-grained token (atmos-k8s only, Contents read and write, expires; see the vault)
+kubectl create secret generic flux-git-bot -n flux-system --from-literal=username=atmos-bot13 --from-literal=password=(ansible localhost -m debug -a 'msg={{ vault_flux_git_token }}' | grep msg | cut -d'"' -f4)
 # Nexus scan: read-only user and the platform CA
 kubectl create secret docker-registry nexus-pull -n flux-system --docker-server=nexus.atmos.lan:5000 --docker-username=cluster-pull --docker-password=(ansible localhost -m debug -a 'msg={{ vault_nexus_pull_password }}' | grep msg | cut -d'"' -f4)
 kubectl create secret generic nexus-ca -n flux-system --from-file=ca.crt=$HOME/.atmos/pki/ca.crt
