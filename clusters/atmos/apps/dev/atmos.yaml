@@ -14,7 +14,10 @@ spec:
         kind: GitRepository
         name: flux-system
         namespace: flux-system
-      reconcileStrategy: Revision # a new commit is a new chart, without raising version in Chart.yaml
+      # ChartVersion: dev is upgraded only when its own values change (the image tag) or the version in
+      # charts/atmos/Chart.yaml is raised. With Revision every commit of this repository was a new chart, and a
+      # Deploy commit gave two upgrades: the new chart with the old tag first, then the new tag.
+      reconcileStrategy: ChartVersion
   upgrade:
     remediation:
       retries: 2 # a failed upgrade is retried, then rolled back to the last good release
