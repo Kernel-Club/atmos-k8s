@@ -30,3 +30,33 @@ spec:
   # Only a successful upgrade: a failed one is retried and rolled back by Flux, nothing to verify.
   inclusionList:
     - "(?i).*upgrade succeeded.*"
+---
+# Verification after a release to prod: the same for the HelmRelease atmos in prod, job Prod-Verify (smoke only).
+# Secret created by hand (README): prod-verify-webhook (its own token in Ansible Vault).
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Provider
+metadata:
+  name: jenkins-prod-verify
+  namespace: flux-system
+spec:
+  type: generic
+  secretRef:
+    name: prod-verify-webhook
+  certSecretRef:
+    name: nexus-ca
+---
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: atmos-released
+  namespace: flux-system
+spec:
+  providerRef:
+    name: jenkins-prod-verify
+  eventSeverity: info
+  eventSources:
+    - kind: HelmRelease
+      name: atmos
+      namespace: prod
+  inclusionList:
+    - "(?i).*upgrade succeeded.*"
